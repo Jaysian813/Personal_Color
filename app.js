@@ -248,6 +248,7 @@ function loadInspoImages(season, tab) {
 
 // ── Try again ──────────────────────────────────────
 tryAgainBtn.addEventListener('click', () => {
+  stopCamera();
   currentBase64 = null;
   uploadPreview.src = '';
   uploadPreview.hidden = true;
