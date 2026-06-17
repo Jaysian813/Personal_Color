@@ -1,0 +1,493 @@
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  background: #f5f5f5;
+  color: #111;
+  min-height: 100vh;
+}
+
+.app {
+  max-width: 600px;
+  margin: 0 auto;
+  padding: 32px 16px 64px;
+}
+
+.app-header {
+  text-align: center;
+  margin-bottom: 32px;
+}
+
+.app-header h1 {
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #111;
+}
+
+.app-subtitle {
+  font-size: 14px;
+  color: #aaa;
+  margin-top: 4px;
+  letter-spacing: 0.05em;
+}
+
+/* Wizard step indicator */
+.wizard-steps {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 0;
+  margin-bottom: 28px;
+}
+
+.wizard-step {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: #e0e0e0;
+  color: #aaa;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 700;
+  transition: background 0.25s, color 0.25s;
+  flex-shrink: 0;
+}
+
+.wizard-step.active { background: #111; color: #fff; }
+.wizard-step.done   { background: #111; color: #fff; }
+
+.wizard-line {
+  width: 56px;
+  height: 2px;
+  background: #e0e0e0;
+  flex-shrink: 0;
+  transition: background 0.25s;
+}
+
+.wizard-line.done { background: #111; }
+
+/* Step panels */
+.step-panel { animation: fadeIn 0.2s ease; }
+.step-panel[hidden] { display: none; }
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+/* Shared card */
+.card-surface {
+  background: #fff;
+  border-radius: 20px;
+  box-shadow: 0 2px 24px rgba(0,0,0,0.07);
+  overflow: hidden;
+}
+
+/* Error message */
+.error-msg {
+  color: #c0392b;
+  font-size: 13px;
+  margin-top: 8px;
+  padding: 8px 12px;
+  background: #fdf2f2;
+  border-radius: 8px;
+}
+.error-msg[hidden] { display: none; }
+
+/* ─── Step 1 ─── */
+
+.api-key-section {
+  margin-bottom: 20px;
+}
+
+.api-key-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #f5f5f5;
+  border: none;
+  border-radius: 10px;
+  padding: 10px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #555;
+  cursor: pointer;
+  width: 100%;
+  text-align: left;
+}
+
+.api-key-toggle:hover { background: #eeeeee; }
+.chevron { margin-left: auto; font-size: 11px; color: #aaa; }
+
+.api-key-body {
+  margin-top: 8px;
+  display: flex;
+  gap: 8px;
+}
+
+.api-key-body[hidden] { display: none; }
+
+.api-key-input {
+  flex: 1;
+  border: 1.5px solid #e0e0e0;
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 13px;
+  outline: none;
+  font-family: monospace;
+}
+
+.api-key-input:focus { border-color: #111; }
+
+.btn-save-key {
+  background: #111;
+  color: #fff;
+  border: none;
+  border-radius: 10px;
+  padding: 10px 16px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+/* Input mode tabs */
+.input-tabs {
+  display: flex;
+  gap: 4px;
+  background: #f0f0f0;
+  border-radius: 12px;
+  padding: 4px;
+  margin-bottom: 16px;
+}
+
+.input-tab {
+  flex: 1;
+  border: none;
+  background: transparent;
+  border-radius: 9px;
+  padding: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #888;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.input-tab.active { background: #fff; color: #111; box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
+
+/* Upload area */
+.upload-area {
+  display: flex;
+  background: #fff;
+  border: 2px dashed #e0e0e0;
+  border-radius: 16px;
+  min-height: 220px;
+  cursor: pointer;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  transition: border-color 0.15s;
+}
+
+.upload-area:hover { border-color: #bbb; }
+
+.upload-placeholder {
+  text-align: center;
+  color: #999;
+  font-size: 14px;
+  line-height: 1.8;
+  padding: 24px;
+}
+
+.upload-icon { font-size: 36px; margin-bottom: 8px; }
+.upload-hint { font-size: 12px; color: #bbb; margin-top: 4px; }
+
+.image-preview {
+  width: 100%;
+  max-height: 340px;
+  object-fit: contain;
+  border-radius: 14px;
+  display: block;
+}
+
+/* Camera area */
+.camera-area {
+  background: #111;
+  border-radius: 16px;
+  overflow: hidden;
+  min-height: 220px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+
+#cameraVideo {
+  width: 100%;
+  max-height: 340px;
+  object-fit: cover;
+  display: block;
+}
+
+.camera-controls {
+  position: absolute;
+  bottom: 12px;
+  display: flex;
+  gap: 8px;
+}
+
+.btn-capture, .btn-retake {
+  background: rgba(255,255,255,0.9);
+  border: none;
+  border-radius: 99px;
+  padding: 10px 20px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  backdrop-filter: blur(4px);
+}
+
+.btn-retake { background: rgba(255,255,255,0.6); }
+
+/* Analyze button */
+.btn-analyze {
+  width: 100%;
+  margin-top: 16px;
+  padding: 16px;
+  font-size: 16px;
+  font-weight: 700;
+  border-radius: 14px;
+  background: #111;
+  color: #fff;
+  border: none;
+  cursor: pointer;
+  transition: opacity 0.15s;
+  letter-spacing: 0.01em;
+}
+
+.btn-analyze:disabled { opacity: 0.35; cursor: not-allowed; }
+.btn-analyze:not(:disabled):hover { opacity: 0.85; }
+
+/* ─── Step 2: Analyzing ─── */
+
+.analyzing-card {
+  background: #fff;
+  border-radius: 20px;
+  box-shadow: 0 2px 24px rgba(0,0,0,0.07);
+  padding: 64px 32px;
+  text-align: center;
+}
+
+.spinner {
+  width: 44px;
+  height: 44px;
+  border: 3px solid #f0f0f0;
+  border-top-color: #111;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+  margin: 0 auto 20px;
+}
+
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.analyzing-text {
+  font-size: 17px;
+  font-weight: 600;
+  color: #111;
+  margin-bottom: 6px;
+}
+
+.analyzing-sub { font-size: 13px; color: #aaa; }
+
+/* ─── Step 3: Result card ─── */
+
+.result-card {
+  background: #fff;
+  border-radius: 20px;
+  box-shadow: 0 2px 24px rgba(0,0,0,0.07);
+  overflow: hidden;
+}
+
+.result-header {
+  padding: 28px 28px 20px;
+  border-bottom: 1px solid #f0f0f0;
+}
+
+.season-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: 99px;
+  padding: 6px 14px;
+  margin-bottom: 12px;
+}
+
+.badge-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.season-badge span {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.result-type {
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #111;
+  margin-bottom: 4px;
+}
+
+.result-korean { font-size: 16px; color: #aaa; margin-bottom: 12px; }
+.result-desc   { font-size: 14px; color: #555; line-height: 1.65; }
+
+/* Result sections */
+.result-section {
+  padding: 20px 28px;
+  border-bottom: 1px solid #f0f0f0;
+}
+
+.section-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #bbb;
+  margin-bottom: 12px;
+}
+
+/* Color palettes */
+.palette { display: flex; gap: 10px; flex-wrap: wrap; }
+
+.swatch { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+
+.swatch-circle {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1px solid rgba(0,0,0,0.06);
+}
+
+.swatch-name { font-size: 9px; color: #aaa; text-align: center; max-width: 44px; }
+.avoid-palette .swatch-circle { opacity: 0.4; }
+
+/* Makeup grid */
+.makeup-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+.makeup-item {
+  background: #fafafa;
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+
+.makeup-cat {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: #bbb;
+  margin-bottom: 4px;
+}
+
+.makeup-val { font-size: 13px; color: #333; line-height: 1.4; }
+
+/* Hair tags */
+.hair-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.hair-tag {
+  background: #f5f5f5;
+  border-radius: 99px;
+  padding: 5px 13px;
+  font-size: 12px;
+  color: #444;
+}
+
+/* Inspiration */
+.inspo-tabs {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.inspo-tab {
+  padding: 5px 14px;
+  border-radius: 99px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1.5px solid #e0e0e0;
+  background: #fff;
+  color: #888;
+  transition: background 0.15s, color 0.15s;
+}
+
+.inspo-tab.active { background: #111; color: #fff; border-color: #111; }
+
+.inspo-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.inspo-item { position: relative; }
+
+.inspo-img {
+  width: 100%;
+  aspect-ratio: 3/4;
+  object-fit: cover;
+  border-radius: 10px;
+  display: block;
+  background: #f0f0f0;
+}
+
+.unsplash-credit {
+  font-size: 10px;
+  color: #ccc;
+  text-align: right;
+  margin-top: 8px;
+}
+
+.unsplash-credit a { color: #bbb; text-decoration: none; }
+
+/* Result footer */
+.result-footer {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+  padding: 20px;
+}
+
+.btn-primary {
+  background: #111;
+  color: #fff;
+  border: none;
+  border-radius: 10px;
+  padding: 10px 18px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-outline {
+  background: #fff;
+  color: #555;
+  border: 1.5px solid #e0e0e0;
+  border-radius: 10px;
+  padding: 10px 18px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-primary:hover { opacity: 0.85; }
+.btn-outline:hover { background: #f5f5f5; }
