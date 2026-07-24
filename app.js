@@ -10,6 +10,7 @@ import {
   initialCaptureState,
   nextCaptureState,
 } from './capture-readiness.js';
+import { applyResultTheme } from './result-themes.js';
 
 // ── State ──────────────────────────────────────────
 let currentBase64 = null;
@@ -20,11 +21,10 @@ let cameraFrameId = null;
 let captureState = initialCaptureState();
 let lastFaceInferenceAt = -Infinity;
 let lastFaceResult = { valid: false, reason: 'face-missing' };
-let currentSeason  = 'Spring';
+let currentResultType = 'personal-color';
 let currentGender  = sessionStorage.getItem('pref_gender')  || 'f';
 let currentStyle   = sessionStorage.getItem('pref_style')   || 'casual';
 let currentLang    = sessionStorage.getItem('pref_lang')    || 'en';
-let currentPalette = [];
 
 const FACE_INFERENCE_INTERVAL_MS = 100;
 const MAX_CAPTURE_DIMENSION = 1024;
@@ -34,27 +34,6 @@ const JPEG_QUALITY = 0.85;
 // mirrored, visible guide positions use left = 1 - source.x - source.width.
 const FACE_GUIDE = { x: 0.12, y: 0.08, width: 0.52, height: 0.78 };
 const PAPER_GUIDE = { x: 0.70, y: 0.34, width: 0.22, height: 0.38 };
-
-const OUTFIT_TIPS = {
-  springfall: {
-    casual:   'Light layers in your palette tones',
-    formal:   'A structured blazer in your palette shades',
-    street:   'Jacket layering in your accent colors',
-    romantic: 'Flowy layers in your softest palette tones',
-  },
-  summer: {
-    casual:   'Breathable casual pieces in your palette',
-    formal:   'Crisp lightweight linen in your palette',
-    street:   'Relaxed oversized fit in your light shades',
-    romantic: 'A breezy dress in your delicate palette tones',
-  },
-  winter: {
-    casual:   'A cozy knit or puffer in your palette',
-    formal:   'A wool coat in your deepest palette shades',
-    street:   'Bold layering with your palette\'s accent color',
-    romantic: 'Soft, draped layers in your muted palette tones',
-  },
-};
 
 // ── DOM refs ───────────────────────────────────────
 const stepPanelIds = { 1: 'step1', 2: 'step2', 3: 'step3' };
@@ -77,7 +56,8 @@ const step1Error        = document.getElementById('step1Error');
 const analyzeBtn        = document.getElementById('analyzeBtn');
 const tryAgainBtn       = document.getElementById('tryAgainBtn');
 const saveBtn           = document.getElementById('saveBtn');
-const inspoTabs         = document.querySelectorAll('.inspo-tab');
+const resultReport      = document.getElementById('resultReport');
+const reportPortrait    = document.getElementById('reportPortrait');
 
 // ── Wizard ─────────────────────────────────────────
 function showStep(n) {
@@ -335,7 +315,6 @@ analyzeBtn.addEventListener('click', async () => {
   showStep(2);
   try {
     const result = await analyzeImage(currentBase64, currentLang);
-    currentSeason = result.season;
     renderResult(result);
     showStep(3);
   } catch (err) {
@@ -345,98 +324,106 @@ analyzeBtn.addEventListener('click', async () => {
 });
 
 // ── Result rendering ───────────────────────────────
-const BADGE_STYLES = {
-  Spring: { bg: '#FFF4E0', color: '#C47A3A' },
-  Summer: { bg: '#F0F4FF', color: '#4A6FA5' },
-  Autumn: { bg: '#FFF8F0', color: '#A0522D' },
-  Winter: { bg: '#F0F0F8', color: '#4B4B7A' },
-};
+function element(tagName, className, text) {
+  const node = document.createElement(tagName);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
 
-function swatchHTML({ name, hex }) {
-  return `<div class="swatch">
-    <div class="swatch-circle" style="background:${hex}" title="${name}"></div>
-    <div class="swatch-name">${name}</div>
-  </div>`;
+function renderTags(container, tags) {
+  const nodes = tags.map(tag => element('span', 'report-tag', tag));
+  container.replaceChildren(...nodes);
+}
+
+function renderColorSwatches(container, colors, compact = false) {
+  const nodes = colors.map(({ name, hex }) => {
+    const swatch = element('div', compact ? 'color-swatch is-compact' : 'color-swatch');
+    const color = element('span', 'color-swatch-chip');
+    color.style.backgroundColor = hex;
+    color.title = name;
+    const label = element('span', 'color-swatch-name', name);
+    swatch.append(color, label);
+    return swatch;
+  });
+  container.replaceChildren(...nodes);
+}
+
+function renderHairColors(container, colors) {
+  const nodes = colors.map(({ name, hex }) => {
+    const item = element('div', 'hair-color');
+    const color = element('span', 'hair-color-chip');
+    color.style.backgroundColor = hex;
+    color.title = name;
+    const copy = element('span', 'hair-color-copy');
+    copy.append(
+      element('strong', 'hair-color-name', name),
+      element('span', 'hair-color-hex', hex.toUpperCase()),
+    );
+    item.append(color, copy);
+    return item;
+  });
+  container.replaceChildren(...nodes);
+}
+
+function renderMakeupGuide(container, makeup) {
+  const fields = [
+    ['Foundation', makeup.foundation],
+    ['Eye', makeup.eye],
+    ['Blush', makeup.blush],
+    ['Lip', makeup.lip],
+  ];
+  const rows = fields.map(([label, value]) => {
+    const row = document.createElement('tr');
+    const heading = element('th', null, label);
+    heading.scope = 'row';
+    row.append(heading, element('td', null, value));
+    return row;
+  });
+  container.replaceChildren(...rows);
+}
+
+function renderMetals(container, metals) {
+  const nodes = metals.map(metal => element('span', 'metal-tag', metal));
+  container.replaceChildren(...nodes);
 }
 
 function renderResult(data) {
-  const style = BADGE_STYLES[data.season] ?? BADGE_STYLES.Spring;
-  const badge = document.getElementById('seasonBadge');
-  badge.style.background = style.bg;
-  badge.querySelector('.badge-dot').style.background = style.color;
-  const badgeLabel = document.getElementById('badgeLabel');
-  badgeLabel.style.color = style.color;
-  badgeLabel.textContent = `${data.season} · ${data.tone}`;
+  applyResultTheme(resultReport, data.type);
+  currentResultType = data.type;
 
-  document.getElementById('resultType').textContent   = data.type;
+  reportPortrait.src = currentPortraitUrl;
+  reportPortrait.alt = `Calibrated portrait for ${data.type}`;
+  document.getElementById('seasonLabel').textContent = `${data.season} · ${data.tone}`;
+  document.getElementById('resultType').textContent = data.type;
   document.getElementById('resultKorean').textContent = data.korean_name;
-  document.getElementById('resultDesc').textContent   = data.description;
+  document.getElementById('resultDesc').textContent = data.description;
+  document.getElementById('toneValue').textContent = data.tone;
+  document.getElementById('valueValue').textContent = data.value;
+  document.getElementById('chromaValue').textContent = data.chroma;
 
-  document.getElementById('recommendedPalette').innerHTML =
-    data.recommended_colors.map(swatchHTML).join('');
-  document.getElementById('avoidPalette').innerHTML =
-    data.avoid_colors.map(swatchHTML).join('');
+  renderTags(document.getElementById('resultTags'), data.tags);
+  renderColorSwatches(
+    document.getElementById('recommendedPalette'),
+    data.recommended_colors,
+  );
+  renderColorSwatches(
+    document.getElementById('bestPalette'),
+    data.recommended_colors.slice(0, 3),
+    true,
+  );
+  renderColorSwatches(
+    document.getElementById('avoidPalette'),
+    data.avoid_colors,
+    true,
+  );
+  renderHairColors(document.getElementById('hairColors'), data.hair_colors);
+  renderMakeupGuide(document.getElementById('makeupGuide'), data.makeup);
+  renderMetals(document.getElementById('accessoryMetals'), data.accessories.metals);
 
-  document.getElementById('makeupGrid').innerHTML = [
-    { cat: 'Foundation', val: data.makeup.foundation },
-    { cat: 'Lip',        val: data.makeup.lip        },
-    { cat: 'Blush',      val: data.makeup.blush      },
-    { cat: 'Eye',        val: data.makeup.eye        },
-  ].map(({ cat, val }) =>
-    `<div class="makeup-item"><div class="makeup-cat">${cat}</div><div class="makeup-val">${val}</div></div>`
-  ).join('');
-
-  document.getElementById('hairTags').innerHTML =
-    data.hair.map(h => `<span class="hair-tag">${h}</span>`).join('');
-
-  currentPalette = data.recommended_colors;
-  renderOutfits();
-  inspoTabs.forEach(t => {
-    t.classList.toggle('active', t.dataset.inspo === 'outfits');
-    t.onclick = () => {
-      inspoTabs.forEach(x => x.classList.remove('active'));
-      t.classList.add('active');
-      if (t.dataset.inspo === 'outfits') renderOutfits();
-      else renderMakeup();
-    };
-  });
-}
-
-function renderOutfits() {
-  const urls = getOutfitUrls(currentGender, currentStyle);
-  const swatches = currentPalette.slice(0, 3).map(c =>
-    `<div class="inspo-swatch-sm" style="background:${c.hex}" title="${c.name}"></div>`
-  ).join('');
-  const seasons = [
-    { key: 'springfall', label: 'Spring · Fall' },
-    { key: 'summer',     label: 'Summer' },
-    { key: 'winter',     label: 'Winter' },
-  ];
-  document.getElementById('inspoGrid').innerHTML = seasons.map(({ key, label }) =>
-    `<div class="inspo-season-card">
-      <div class="inspo-season-label">${label}</div>
-      <img class="inspo-img" src="${urls[key]}" alt="${label} outfit" loading="lazy"
-        onerror="this.style.display='none';this.parentElement.classList.add('inspo-img-error')">
-      <div class="inspo-season-foot">
-        <div class="inspo-season-tip">${OUTFIT_TIPS[key][currentStyle]}</div>
-        <div class="inspo-season-swatches">${swatches}</div>
-      </div>
-    </div>`
-  ).join('');
-}
-
-function renderMakeup() {
-  const tiles = getMakeupTiles(currentSeason);
-  document.getElementById('inspoGrid').innerHTML = tiles.map(({ label, main, accents }) =>
-    `<div class="inspo-tile">
-      <div class="inspo-tile-main" style="background:${main}"></div>
-      <div class="inspo-tile-accents">
-        <div class="inspo-tile-accent" style="background:${accents[0]}"></div>
-        <div class="inspo-tile-accent" style="background:${accents[1]}"></div>
-      </div>
-      <div class="inspo-tile-label">${label}</div>
-    </div>`
-  ).join('');
+  document.getElementById('bestWorstGuidance').textContent =
+    'Let your best colors lead near the face. Use avoid colors farther away or in smaller accents.';
+  document.getElementById('accessoryGuidance').textContent = data.accessories.guidance;
 }
 
 // ── Try again ──────────────────────────────────────
@@ -451,12 +438,25 @@ tryAgainBtn.addEventListener('click', () => {
 
 // ── Save as PNG ────────────────────────────────────
 saveBtn.addEventListener('click', async () => {
-  const card = document.getElementById('resultCard');
-  const snap = await html2canvas(card, { scale: 2, useCORS: true, backgroundColor: '#fff' });
-  const link = document.createElement('a');
-  link.download = `personal-color-${currentSeason.toLowerCase()}.png`;
-  link.href = snap.toDataURL('image/png');
-  link.click();
+  resultReport.classList.add('is-exporting');
+  try {
+    await reportPortrait.decode();
+    const snap = await html2canvas(resultReport, {
+      scale: 2,
+      useCORS: true,
+      backgroundColor: null,
+    });
+    const kebabType = currentResultType
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/(^-|-$)/g, '');
+    const link = document.createElement('a');
+    link.download = `personal-color-${kebabType}.png`;
+    link.href = snap.toDataURL('image/png');
+    link.click();
+  } finally {
+    resultReport.classList.remove('is-exporting');
+  }
 });
 
 // ── Language selector ──────────────────────────────

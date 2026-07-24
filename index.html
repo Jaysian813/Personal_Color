@@ -88,47 +88,99 @@
 
     <!-- Step 3: Results -->
     <div class="step-panel" id="step3" hidden>
-      <div class="result-card" id="resultCard">
-        <div class="result-header">
-          <div class="season-badge" id="seasonBadge">
-            <div class="badge-dot"></div>
-            <span id="badgeLabel"></span>
+      <article class="result-report" id="resultReport" aria-labelledby="resultType">
+        <section class="report-identity" aria-label="Your personal color identity">
+          <div class="identity-copy">
+            <p class="report-kicker">Your color portrait</p>
+            <p class="report-privacy">This calibrated portrait is used for your report. Saving it is your choice.</p>
+            <p class="report-season" id="seasonLabel"></p>
+            <h2 class="report-type" id="resultType"></h2>
+            <p class="report-korean" id="resultKorean" lang="ko"></p>
+            <p class="report-description" id="resultDesc"></p>
+            <div class="report-tags" id="resultTags" aria-label="Color characteristics"></div>
           </div>
-          <div class="result-type" id="resultType"></div>
-          <div class="result-korean" id="resultKorean"></div>
-          <div class="result-desc" id="resultDesc"></div>
-        </div>
+          <figure class="portrait-frame">
+            <img id="reportPortrait" alt="">
+            <figcaption>Calibrated in neutral light</figcaption>
+          </figure>
+        </section>
 
-        <div class="result-section">
-          <div class="section-label">Recommended Colors</div>
-          <div class="palette" id="recommendedPalette"></div>
-        </div>
-
-        <div class="result-section">
-          <div class="section-label">Colors to Avoid</div>
-          <div class="palette avoid-palette" id="avoidPalette"></div>
-        </div>
-
-        <div class="result-section">
-          <div class="section-label">Makeup Tips</div>
-          <div class="makeup-grid" id="makeupGrid"></div>
-        </div>
-
-        <div class="result-section">
-          <div class="section-label">Hair Color Suggestions</div>
-          <div class="hair-tags" id="hairTags"></div>
-        </div>
-
-        <div class="result-section">
-          <div class="section-label">Style Inspiration</div>
-          <div class="inspo-tabs">
-            <button class="inspo-tab active" data-inspo="outfits">Outfits</button>
-            <button class="inspo-tab" data-inspo="makeup">Makeup</button>
+        <section class="report-analysis report-panel" aria-labelledby="analysisTitle">
+          <div class="report-section-heading">
+            <p class="report-index">Color profile</p>
+            <h3 id="analysisTitle">The three signals</h3>
           </div>
-          <div class="inspo-grid" id="inspoGrid"></div>
-          <div class="unsplash-credit">Photos via <a href="https://unsplash.com" target="_blank" rel="noopener">Unsplash</a></div>
-        </div>
-      </div>
+          <dl class="analysis-list">
+            <div class="analysis-row">
+              <dt>Tone</dt>
+              <dd id="toneValue"></dd>
+            </div>
+            <div class="analysis-row">
+              <dt>Value</dt>
+              <dd id="valueValue"></dd>
+            </div>
+            <div class="analysis-row">
+              <dt>Chroma</dt>
+              <dd id="chromaValue"></dd>
+            </div>
+          </dl>
+        </section>
+
+        <section class="report-palette report-panel" aria-labelledby="paletteTitle">
+          <div class="report-section-heading">
+            <p class="report-index">Wear close to your face</p>
+            <h3 id="paletteTitle">Recommended palette</h3>
+          </div>
+          <div class="color-palette color-palette-primary" id="recommendedPalette"></div>
+        </section>
+
+        <section class="report-hair report-panel" aria-labelledby="hairTitle">
+          <div class="report-section-heading">
+            <p class="report-index">Keep depth in balance</p>
+            <h3 id="hairTitle">Hair colors</h3>
+          </div>
+          <div class="hair-colors" id="hairColors"></div>
+        </section>
+
+        <section class="report-makeup report-panel" aria-labelledby="makeupTitle">
+          <div class="report-section-heading">
+            <p class="report-index">A coordinated face</p>
+            <h3 id="makeupTitle">Makeup guide</h3>
+          </div>
+          <table class="makeup-table">
+            <tbody id="makeupGuide"></tbody>
+          </table>
+        </section>
+
+        <section class="report-best-worst report-panel" id="bestWorstColors" aria-labelledby="bestWorstTitle">
+          <div class="report-section-heading">
+            <p class="report-index">Contrast check</p>
+            <h3 id="bestWorstTitle">Best &amp; avoid</h3>
+          </div>
+          <div class="best-worst-group">
+            <h4>Best</h4>
+            <div class="color-palette color-palette-compact" id="bestPalette"></div>
+          </div>
+          <div class="best-worst-group">
+            <h4>Avoid</h4>
+            <div class="color-palette color-palette-compact is-avoid" id="avoidPalette"></div>
+          </div>
+          <p class="report-guidance" id="bestWorstGuidance"></p>
+        </section>
+
+        <section class="report-accessories report-panel" id="accessoryGuide" aria-labelledby="accessoryTitle">
+          <div class="report-section-heading">
+            <p class="report-index">Finishing details</p>
+            <h3 id="accessoryTitle">Accessories</h3>
+          </div>
+          <div class="metal-list" id="accessoryMetals"></div>
+          <p class="report-guidance" id="accessoryGuidance"></p>
+        </section>
+
+        <footer class="report-disclaimer">
+          <p>Personal color is a styling guide, not a rule. Lighting, hair color, and personal preference can all change how a shade feels.</p>
+        </footer>
+      </article>
 
       <div class="result-footer">
         <button class="btn-outline" id="tryAgainBtn">Try Another Photo</button>
