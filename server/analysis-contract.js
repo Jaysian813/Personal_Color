@@ -13,6 +13,8 @@ const CHROMAS = new Set(['Bright', 'Clear', 'Soft', 'Muted']);
 const HEX = /^#[0-9A-F]{6}$/i;
 const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
 const MAX_IMAGE_BYTES = 1_500_000;
+const MAX_JPEG_DIMENSION = 8_192;
+const MAX_JPEG_PIXELS = 25_000_000;
 const MAX_TEXT_LENGTH = 1_200;
 
 function fail(message) {
@@ -54,6 +56,109 @@ function decodedBase64Length(value) {
   return (value.length / 4) * 3 - padding;
 }
 
+function isStartOfFrame(marker) {
+  return marker >= 0xc0
+    && marker <= 0xcf
+    && marker !== 0xc4
+    && marker !== 0xc8
+    && marker !== 0xcc;
+}
+
+function validateJpegFrame(image, markerOffset, segmentLength) {
+  if (segmentLength < 8 || markerOffset + 10 > image.length) fail('image must be a valid JPEG');
+  const precision = image[markerOffset + 4];
+  const height = image.readUInt16BE(markerOffset + 5);
+  const width = image.readUInt16BE(markerOffset + 7);
+  const components = image[markerOffset + 9];
+  if (
+    precision === 0
+    || precision > 16
+    || components === 0
+    || components > 4
+    || segmentLength !== 8 + components * 3
+    || width === 0
+    || height === 0
+    || width > MAX_JPEG_DIMENSION
+    || height > MAX_JPEG_DIMENSION
+    || width * height > MAX_JPEG_PIXELS
+  ) {
+    fail('image must be a valid JPEG');
+  }
+}
+
+function validateJpegScan(image, markerOffset, segmentLength) {
+  if (segmentLength < 6 || markerOffset + 5 >= image.length) fail('image must be a valid JPEG');
+  const components = image[markerOffset + 4];
+  if (components === 0 || components > 4 || segmentLength !== 6 + components * 2) {
+    fail('image must be a valid JPEG');
+  }
+}
+
+function validateJpeg(image) {
+  if (image.length < 4 || image[0] !== 0xff || image[1] !== 0xd8) {
+    fail('image must be a JPEG');
+  }
+
+  let offset = 2;
+  let inScan = false;
+  let foundFrame = false;
+  let foundScan = false;
+
+  while (offset < image.length) {
+    let markerOffset;
+    let marker;
+
+    if (inScan) {
+      while (offset < image.length && image[offset] !== 0xff) offset += 1;
+      if (offset >= image.length) fail('image must be a valid JPEG');
+      while (offset < image.length && image[offset] === 0xff) offset += 1;
+      if (offset >= image.length) fail('image must be a valid JPEG');
+      marker = image[offset];
+      offset += 1;
+      markerOffset = offset - 2;
+      if (marker === 0x00 || (marker >= 0xd0 && marker <= 0xd7)) continue;
+      inScan = false;
+    } else {
+      if (image[offset] !== 0xff) fail('image must be a valid JPEG');
+      while (offset < image.length && image[offset] === 0xff) offset += 1;
+      if (offset >= image.length) fail('image must be a valid JPEG');
+      marker = image[offset];
+      offset += 1;
+      markerOffset = offset - 2;
+    }
+
+    if (marker === 0xd9) {
+      if (!foundFrame || !foundScan || offset !== image.length) {
+        fail('image must be a valid JPEG');
+      }
+      return;
+    }
+    if (marker === 0x00 || marker === 0xd8 || (marker >= 0xd0 && marker <= 0xd7)) {
+      fail('image must be a valid JPEG');
+    }
+    if (marker === 0x01) continue;
+    if (offset + 2 > image.length) fail('image must be a valid JPEG');
+
+    const segmentLength = image.readUInt16BE(offset);
+    if (segmentLength < 2 || offset + segmentLength > image.length) {
+      fail('image must be a valid JPEG');
+    }
+
+    if (isStartOfFrame(marker)) {
+      validateJpegFrame(image, markerOffset, segmentLength);
+      foundFrame = true;
+    } else if (marker === 0xda) {
+      if (!foundFrame) fail('image must be a valid JPEG');
+      validateJpegScan(image, markerOffset, segmentLength);
+      foundScan = true;
+      inScan = true;
+    }
+    offset += segmentLength;
+  }
+
+  fail('image must be a valid JPEG');
+}
+
 export function validateAnalyzeRequest(body) {
   const request = object(body, 'request');
   if (!LANGUAGES.has(request.language)) fail('language is not supported');
@@ -65,9 +170,7 @@ export function validateAnalyzeRequest(body) {
 
   const image = Buffer.from(request.image, 'base64');
   if (image.toString('base64') !== request.image) fail('image must be canonical base64');
-  if (image.length < 4 || image[0] !== 0xff || image[1] !== 0xd8 || image.at(-2) !== 0xff || image.at(-1) !== 0xd9) {
-    fail('image must be a JPEG');
-  }
+  validateJpeg(image);
 
   return { image: request.image, language: request.language };
 }

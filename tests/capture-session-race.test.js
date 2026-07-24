@@ -126,6 +126,9 @@ function installGlobal(name, value, restorers) {
 async function loadApp({
   getUserMedia,
   createFaceDetector,
+  analyzeImage = async () => {
+    throw new Error('Unexpected analysis request');
+  },
   toBlob = callback => callback(new Blob(['jpeg'], { type: 'image/jpeg' })),
 }) {
   const restorers = [];
@@ -192,13 +195,19 @@ async function loadApp({
     },
   }, restorers);
   installGlobal('__testCreateFaceDetector', createFaceDetector, restorers);
+  installGlobal('__testAnalyzeImage', analyzeImage, restorers);
 
   const appUrl = new NodeURL('../app.js', import.meta.url);
   let source = await readFile(appUrl, 'utf8');
   const replacements = new Map([
     ['./camera-calibration.js', new NodeURL('../camera-calibration.js', import.meta.url).href],
     ['./capture-readiness.js', new NodeURL('../capture-readiness.js', import.meta.url).href],
-    ['./api.js', new NodeURL('../api.js', import.meta.url).href],
+    [
+      './api.js',
+      `data:text/javascript,${encodeURIComponent(
+        'export const analyzeImage = (...args) => globalThis.__testAnalyzeImage(...args);',
+      )}`,
+    ],
     ['./result-themes.js', new NodeURL('../result-themes.js', import.meta.url).href],
     [
       './face-detector.js',
@@ -231,6 +240,34 @@ async function loadApp({
       restorers.reverse().forEach(restore => restore());
     },
   };
+}
+
+function validAnalysisResult() {
+  return {
+    type: 'Light Summer',
+    korean_name: 'Light Summer',
+    season: 'Summer',
+    tone: 'Cool',
+    value: 'Light',
+    chroma: 'Soft',
+    description: 'Soft, cool and light.',
+    tags: ['soft'],
+    recommended_colors: [{ name: 'Powder Blue', hex: '#B9CCE5' }],
+    avoid_colors: [{ name: 'Orange', hex: '#D95F36' }],
+    makeup: { foundation: 'Cool beige', eye: 'Taupe', blush: 'Rose', lip: 'Berry' },
+    hair_colors: [{ name: 'Ash Brown', hex: '#584B45' }],
+    accessories: { metals: ['Silver'], guidance: 'Choose a cool shine.' },
+  };
+}
+
+async function capturePortrait(app) {
+  await app.elements.get('startCameraBtn').dispatch('click');
+  app.runNextFrame(0);
+  app.runNextFrame(1000);
+  app.runNextFrame(1750);
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(app.elements.get('analyzeBtn').disabled, false);
 }
 
 test('pagehide stops a getUserMedia result that resolves after capture reset', async t => {
@@ -337,4 +374,117 @@ test('pagehide prevents a pending canvas blob from restoring the cleared portrai
   assert.equal(app.elements.get('reportPortrait').src, undefined);
   assert.equal(app.elements.get('retakeBtn').hidden, true);
   assert.equal(app.createdUrls.length, 0);
+});
+
+test('retake aborts analysis and ignores its stale success', async t => {
+  const analysis = deferred();
+  const secondCamera = deferred();
+  let cameraRequests = 0;
+  let analysisSignal;
+  const detector = {
+    close: () => {},
+    detect: () => [{
+      x: 0.2,
+      y: 0.15,
+      width: 0.3,
+      height: 0.45,
+      confidence: 0.9,
+    }],
+  };
+  const app = await loadApp({
+    getUserMedia: () => {
+      cameraRequests += 1;
+      return cameraRequests === 1
+        ? Promise.resolve({ getTracks: () => [{ stop: () => {} }] })
+        : secondCamera.promise;
+    },
+    createFaceDetector: async () => detector,
+    analyzeImage: (_image, _language, options) => {
+      analysisSignal = options.signal;
+      return analysis.promise;
+    },
+  });
+  t.after(() => app.restore());
+
+  await capturePortrait(app);
+  const pendingAnalysis = app.elements.get('analyzeBtn').dispatch('click');
+  assert.equal(analysisSignal.aborted, false);
+
+  app.elements.get('retakeBtn').dispatch('click');
+  assert.equal(analysisSignal.aborted, true);
+
+  analysis.resolve(validAnalysisResult());
+  await pendingAnalysis;
+
+  assert.equal(app.elements.get('step1').hidden, false);
+  assert.equal(app.elements.get('step3').hidden, true);
+  assert.equal(app.elements.get('reportPortrait').src, undefined);
+  assert.equal(app.elements.get('step1Error').hidden, true);
+});
+
+test('pagehide aborts analysis and ignores its stale rejection', async t => {
+  const analysis = deferred();
+  let analysisSignal;
+  const detector = {
+    close: () => {},
+    detect: () => [{
+      x: 0.2,
+      y: 0.15,
+      width: 0.3,
+      height: 0.45,
+      confidence: 0.9,
+    }],
+  };
+  const app = await loadApp({
+    getUserMedia: async () => ({ getTracks: () => [{ stop: () => {} }] }),
+    createFaceDetector: async () => detector,
+    analyzeImage: (_image, _language, options) => {
+      analysisSignal = options.signal;
+      return analysis.promise;
+    },
+  });
+  t.after(() => app.restore());
+
+  await capturePortrait(app);
+  const pendingAnalysis = app.elements.get('analyzeBtn').dispatch('click');
+  app.dispatchPagehide();
+  assert.equal(analysisSignal.aborted, true);
+
+  analysis.reject(new Error('stale analysis failure'));
+  await pendingAnalysis;
+
+  assert.equal(app.elements.get('step1').hidden, false);
+  assert.equal(app.elements.get('step3').hidden, true);
+  assert.equal(app.elements.get('reportPortrait').src, undefined);
+  assert.equal(app.elements.get('step1Error').hidden, true);
+});
+
+test('pagehide clears a rendered report and restores the first wizard step', async t => {
+  const detector = {
+    close: () => {},
+    detect: () => [{
+      x: 0.2,
+      y: 0.15,
+      width: 0.3,
+      height: 0.45,
+      confidence: 0.9,
+    }],
+  };
+  const app = await loadApp({
+    getUserMedia: async () => ({ getTracks: () => [{ stop: () => {} }] }),
+    createFaceDetector: async () => detector,
+    analyzeImage: async () => validAnalysisResult(),
+  });
+  t.after(() => app.restore());
+
+  await capturePortrait(app);
+  await app.elements.get('analyzeBtn').dispatch('click');
+  assert.equal(app.elements.get('step3').hidden, false);
+
+  app.dispatchPagehide();
+
+  assert.equal(app.elements.get('step1').hidden, false);
+  assert.equal(app.elements.get('step3').hidden, true);
+  assert.equal(app.elements.get('reportPortrait').src, undefined);
+  assert.equal(app.elements.get('resultType').textContent, '');
 });

@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import handler, { createAnalyzeHandler } from '../api/analyze.js';
 import { requestAnthropicAnalysis } from '../server/anthropic-client.js';
+import { TINY_JPEG_BASE64 } from './fixtures/tiny-jpeg.js';
 
-const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xd9]).toString('base64');
+const jpeg = TINY_JPEG_BASE64;
 const validBody = Object.freeze({ image: jpeg, language: 'en' });
 
 function completeResult(overrides = {}) {

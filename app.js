@@ -20,6 +20,7 @@ let cameraStream = null;
 let faceDetector = null;
 let cameraFrameId = null;
 let captureSessionGeneration = 0;
+let analysisController = null;
 let captureState = initialCaptureState();
 let lastFaceInferenceAt = -Infinity;
 let lastFaceResult = { valid: false, reason: 'face-missing' };
@@ -80,6 +81,34 @@ function updateAnalyzeBtn() {
   analyzeBtn.disabled = !currentBase64;
 }
 
+function clearRenderedReport() {
+  for (const id of [
+    'seasonLabel',
+    'resultType',
+    'resultKorean',
+    'resultDesc',
+    'toneValue',
+    'valueValue',
+    'chromaValue',
+    'bestWorstGuidance',
+    'accessoryGuidance',
+  ]) {
+    document.getElementById(id).textContent = '';
+  }
+  for (const id of [
+    'resultTags',
+    'recommendedPalette',
+    'bestPalette',
+    'avoidPalette',
+    'hairColors',
+    'makeupGuide',
+    'accessoryMetals',
+  ]) {
+    document.getElementById(id).replaceChildren();
+  }
+  currentResultType = 'personal-color';
+}
+
 // ── Camera ─────────────────────────────────────────
 const FACE_MESSAGES = {
   'face-missing': 'Center one face inside the oval.',
@@ -114,6 +143,8 @@ function releaseCameraResources() {
 
 function resetCaptureSession() {
   captureSessionGeneration += 1;
+  if (analysisController) analysisController.abort();
+  analysisController = null;
   if (cameraFrameId !== null) cancelAnimationFrame(cameraFrameId);
   cameraFrameId = null;
   captureState = initialCaptureState();
@@ -136,7 +167,10 @@ function resetCaptureSession() {
   retakeBtn.hidden = true;
   cameraConsent.hidden = false;
   cameraStage.hidden = true;
+  clearRenderedReport();
+  hideError(step1Error);
   updateAnalyzeBtn();
+  showStep(1);
 }
 
 function setGuideState(element, ready) {
@@ -326,14 +360,32 @@ retakeBtn.addEventListener('click', startCamera);
 // ── Analyze ────────────────────────────────────────
 analyzeBtn.addEventListener('click', async () => {
   hideError(step1Error);
+  if (analysisController) analysisController.abort();
+  const sessionGeneration = captureSessionGeneration;
+  const controller = new AbortController();
+  analysisController = controller;
   showStep(2);
   try {
-    const result = await analyzeImage(currentBase64, currentLang);
+    const result = await analyzeImage(currentBase64, currentLang, {
+      signal: controller.signal,
+    });
+    if (
+      controller.signal.aborted
+      || sessionGeneration !== captureSessionGeneration
+      || analysisController !== controller
+    ) return;
     renderResult(result);
     showStep(3);
   } catch (err) {
+    if (
+      controller.signal.aborted
+      || sessionGeneration !== captureSessionGeneration
+      || analysisController !== controller
+    ) return;
     showStep(1);
     showError(step1Error, err.message);
+  } finally {
+    if (analysisController === controller) analysisController = null;
   }
 });
 

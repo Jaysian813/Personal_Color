@@ -1,7 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { PERSONAL_COLOR_TYPES } from '../server/analysis-contract.js';
-import { SUBTYPE_THEMES, getResultTheme, applyResultTheme } from '../result-themes.js';
+import {
+  SUBTYPE_THEMES,
+  getContrastRatio,
+  getResultTheme,
+  applyResultTheme,
+} from '../result-themes.js';
 
 const required = ['page', 'panel', 'text', 'muted', 'accent', 'border', 'emphasis'];
 
@@ -38,4 +44,28 @@ test('applies selected subtype tokens as report root custom properties', () => {
     ['--report-border', '#BFC7D3'],
     ['--report-emphasis', '#EBEFF4'],
   ]);
+});
+
+test('normal report text has WCAG AA contrast on every themed report surface', () => {
+  const surfaces = ['page', 'panel', 'emphasis'];
+
+  for (const [type, theme] of Object.entries(SUBTYPE_THEMES)) {
+    for (const surface of surfaces) {
+      const ratio = getContrastRatio(theme.text, theme[surface]);
+      assert.ok(
+        ratio >= 4.5,
+        `${type} text on ${surface} has only ${ratio.toFixed(2)}:1 contrast`,
+      );
+    }
+  }
+});
+
+test('accent and muted theme tokens are not used as normal report text', async () => {
+  const css = await readFile(new URL('../style.css', import.meta.url), 'utf8');
+  const reportCss = css.slice(css.indexOf('.result-report'));
+
+  assert.doesNotMatch(
+    reportCss,
+    /color:\s*var\(--report-(?:accent|muted)\)/,
+  );
 });
