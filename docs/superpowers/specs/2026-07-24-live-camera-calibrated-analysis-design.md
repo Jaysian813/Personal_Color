@@ -2,11 +2,11 @@
 
 ## Purpose
 
-Replace the app's optional manual camera snapshot with a guided, automatic live-camera flow that uses a white sheet of paper as a lighting reference. Keep photo upload as a fallback. Move the Anthropic API key to a Vercel serverless function, and redesign the result as a portrait-led report whose theme matches the diagnosed personal-color subtype.
+Replace the app's upload and optional manual camera snapshot with a guided, automatic live-camera flow that uses a white sheet of paper as a lighting reference. Move the Anthropic API key to a Vercel serverless function, and redesign the result as a portrait-led report whose theme matches the diagnosed personal-color subtype.
 
 ## Goals
 
-- Make the camera the default input while preserving photo upload.
+- Make calibrated live-camera capture the only image input.
 - Capture automatically only when one face and a usable paper reference are correctly positioned.
 - Correct the captured image conservatively for the measured lighting color cast.
 - Keep the Anthropic API key and upstream API call out of the browser.
@@ -17,7 +17,7 @@ Replace the app's optional manual camera snapshot with a guided, automatic live-
 
 - The app will not continuously stream video to a server.
 - The app will not store portraits or analysis results.
-- Uploaded photos will not attempt paper-based calibration.
+- The app will not accept uploaded photos or provide an uncalibrated diagnosis path.
 - The first release will not include accounts, report history, payments, or a database.
 - The app will not rely on Claude to generate layout colors or arbitrary CSS.
 
@@ -39,17 +39,9 @@ Replace the app's optional manual camera snapshot with a guided, automatic live-
 6. The captured frame is white-balanced using the paper sample and shown as the review preview.
 7. The user can retake or analyze.
 
-### Upload fallback
-
-1. The user switches to Upload.
-2. The app stops the camera stream.
-3. The user selects or drops an image.
-4. The app displays the existing natural, indirect-light guidance.
-5. The image is resized and compressed but not white-balanced.
-
 ### Analysis
 
-1. The browser sends the corrected camera still or uploaded image to `/api/analyze`.
+1. The browser sends the corrected camera still to `/api/analyze`.
 2. The Vercel function validates the request and calls Anthropic with its server-side key.
 3. The function validates and normalizes the structured result before returning it.
 4. The browser renders the portrait-led, subtype-themed result report.
@@ -76,13 +68,11 @@ The module must expose pure functions where practical so calibration thresholds 
 
 Coordinate:
 
-- input-tab state;
 - camera lifecycle and cleanup;
 - MediaPipe initialization and frame inference;
 - guide and instruction state;
 - automatic countdown and capture;
 - corrected preview and retake;
-- upload fallback;
 - API request and result rendering;
 - subtype theme selection;
 - report export.
@@ -103,6 +93,7 @@ Add:
 Remove:
 
 - API-key input, save button, status, and browser key storage.
+- upload tab, file input, drag-and-drop area, and upload-preview logic.
 
 ### `style.css`
 
@@ -286,8 +277,9 @@ The interface must state this behavior near camera consent and analysis.
 
 ### Camera errors
 
-- Permission denied or unavailable camera: explain and highlight Upload fallback.
-- MediaPipe load failure: explain and keep Upload available.
+- Permission denied: explain how to grant camera permission and provide a retry control.
+- Unavailable camera: explain that a camera-capable device and secure HTTPS context are required.
+- MediaPipe load failure: provide a retry control and a concise network/browser compatibility message.
 - No face, multiple faces, poor framing, invalid paper, or motion: block capture and show one corrective instruction.
 
 ### Calibration errors
@@ -322,8 +314,7 @@ The UI returns to a recoverable state and preserves the captured preview when re
 
 - Camera-ready state sends the corrected JPEG.
 - Retake cancels inference, restarts the stream, and clears the old image.
-- Switching to Upload stops the stream.
-- Upload bypasses calibration.
+- Camera initialization failure never enables analysis.
 - API endpoint never requires or returns a client API key.
 - Result fields render in both supported languages.
 - PNG export contains the portrait and active theme.
@@ -333,7 +324,7 @@ The UI returns to a recoverable state and preserves the captured preview when re
 Verify on desktop and mobile layouts:
 
 - mirrored guide alignment;
-- camera permission and fallback behavior;
+- camera permission denial, recovery guidance, and retry behavior;
 - face and paper instruction priority;
 - automatic capture and countdown cancellation;
 - corrected preview;
@@ -349,6 +340,6 @@ Verify on desktop and mobile layouts:
 - An invalid paper reference never triggers capture.
 - Calibration reduces a controlled color cast without exceeding gain bounds.
 - No Anthropic API key appears in client code, browser storage, or network responses.
-- Upload remains usable when the camera or MediaPipe is unavailable.
+- Camera or MediaPipe failure blocks analysis and provides actionable recovery guidance.
 - Every supported subtype renders a complete and legible theme.
 - The downloaded report includes the portrait and all agreed report sections.
