@@ -19,6 +19,7 @@ let currentPortraitUrl = null;
 let cameraStream = null;
 let faceDetector = null;
 let cameraFrameId = null;
+let captureSessionGeneration = 0;
 let captureState = initialCaptureState();
 let lastFaceInferenceAt = -Infinity;
 let lastFaceResult = { valid: false, reason: 'face-missing' };
@@ -112,6 +113,7 @@ function releaseCameraResources() {
 }
 
 function resetCaptureSession() {
+  captureSessionGeneration += 1;
   if (cameraFrameId !== null) cancelAnimationFrame(cameraFrameId);
   cameraFrameId = null;
   captureState = initialCaptureState();
@@ -189,7 +191,7 @@ function canvasToBlob(target) {
   return new Promise(resolve => target.toBlob(resolve, 'image/jpeg', JPEG_QUALITY));
 }
 
-async function captureCorrectedFrame(sourceImage, paperStats) {
+async function captureCorrectedFrame(sourceImage, paperStats, sessionGeneration) {
   releaseCameraResources();
   cameraStage.classList.add('is-captured');
   cameraStatus.textContent = 'Calibrating portrait…';
@@ -214,6 +216,7 @@ async function captureCorrectedFrame(sourceImage, paperStats) {
 
   const dataUrl = canvas.toDataURL('image/jpeg', JPEG_QUALITY);
   const blob = await canvasToBlob(canvas);
+  if (sessionGeneration !== captureSessionGeneration) return;
   currentBase64 = dataUrl.split(',')[1];
   currentPortraitUrl = blob ? URL.createObjectURL(blob) : dataUrl;
   cameraVideo.poster = currentPortraitUrl;
@@ -222,9 +225,16 @@ async function captureCorrectedFrame(sourceImage, paperStats) {
   updateAnalyzeBtn();
 }
 
-function processCameraFrame(now) {
+function scheduleCameraFrame(sessionGeneration) {
+  cameraFrameId = requestAnimationFrame(
+    now => processCameraFrame(now, sessionGeneration),
+  );
+}
+
+function processCameraFrame(now, sessionGeneration) {
+  if (sessionGeneration !== captureSessionGeneration) return;
   if (!faceDetector || !cameraStream || cameraVideo.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
-    cameraFrameId = requestAnimationFrame(processCameraFrame);
+    scheduleCameraFrame(sessionGeneration);
     return;
   }
 
@@ -251,7 +261,10 @@ function processCameraFrame(now) {
     renderCaptureStatus(lastFaceResult, paperResult, now);
 
     if (previousPhase !== 'capture' && captureState.phase === 'capture') {
-      void captureCorrectedFrame(frame, paperStats).catch(showCameraError);
+      void captureCorrectedFrame(frame, paperStats, sessionGeneration)
+        .catch(() => {
+          if (sessionGeneration === captureSessionGeneration) showCameraError();
+        });
       return;
     }
   } catch {
@@ -259,11 +272,12 @@ function processCameraFrame(now) {
     return;
   }
 
-  cameraFrameId = requestAnimationFrame(processCameraFrame);
+  scheduleCameraFrame(sessionGeneration);
 }
 
 async function startCamera() {
   resetCaptureSession();
+  const sessionGeneration = captureSessionGeneration;
   lastFaceInferenceAt = -Infinity;
   lastFaceResult = { valid: false, reason: 'face-missing' };
   cameraConsent.hidden = true;
@@ -277,20 +291,31 @@ async function startCamera() {
   retakeBtn.hidden = true;
 
   try {
-    cameraStream = await navigator.mediaDevices.getUserMedia({
+    const stream = await navigator.mediaDevices.getUserMedia({
       video: { facingMode: 'user' },
       audio: false,
     });
-    cameraVideo.srcObject = cameraStream;
+    if (sessionGeneration !== captureSessionGeneration) {
+      stream.getTracks().forEach(track => track.stop());
+      return;
+    }
+    cameraStream = stream;
+    cameraVideo.srcObject = stream;
     await cameraVideo.play();
+    if (sessionGeneration !== captureSessionGeneration) return;
     cameraStage.style.setProperty(
       '--camera-aspect',
       `${cameraVideo.videoWidth} / ${cameraVideo.videoHeight}`,
     );
-    faceDetector = await createFaceDetector();
-    cameraFrameId = requestAnimationFrame(processCameraFrame);
+    const detector = await createFaceDetector();
+    if (sessionGeneration !== captureSessionGeneration) {
+      detector.close();
+      return;
+    }
+    faceDetector = detector;
+    scheduleCameraFrame(sessionGeneration);
   } catch {
-    showCameraError();
+    if (sessionGeneration === captureSessionGeneration) showCameraError();
   }
 }
 
