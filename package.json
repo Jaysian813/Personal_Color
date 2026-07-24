@@ -1,0 +1,14 @@
+{
+  "name": "personal-color",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "test:camera": "node --test tests/camera-calibration.test.js tests/capture-readiness.test.js tests/face-detector.test.js",
+    "test:server": "node --test tests/analysis-contract.test.js tests/rate-limit.test.js tests/analyze-api.test.js",
+    "test:report": "node --test tests/result-themes.test.js tests/client-api.test.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
