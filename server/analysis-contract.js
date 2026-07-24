@@ -49,6 +49,11 @@ function normalizeColor(value, field) {
   return { name, hex };
 }
 
+function decodedBase64Length(value) {
+  const padding = value.endsWith('==') ? 2 : value.endsWith('=') ? 1 : 0;
+  return (value.length / 4) * 3 - padding;
+}
+
 export function validateAnalyzeRequest(body) {
   const request = object(body, 'request');
   if (!LANGUAGES.has(request.language)) fail('language is not supported');
@@ -56,8 +61,10 @@ export function validateAnalyzeRequest(body) {
     fail('image must be valid base64');
   }
 
+  if (decodedBase64Length(request.image) > MAX_IMAGE_BYTES) fail('image is too large');
+
   const image = Buffer.from(request.image, 'base64');
-  if (image.length > MAX_IMAGE_BYTES) fail('image is too large');
+  if (image.toString('base64') !== request.image) fail('image must be canonical base64');
   if (image.length < 4 || image[0] !== 0xff || image[1] !== 0xd8 || image.at(-2) !== 0xff || image.at(-1) !== 0xd9) {
     fail('image must be a JPEG');
   }

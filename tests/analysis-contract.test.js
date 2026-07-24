@@ -35,6 +35,27 @@ test('rejects invalid language, non-JPEG data, malformed base64, and oversized i
   assert.throws(() => validateAnalyzeRequest({ image: Buffer.alloc(1_500_001, 1).toString('base64'), language: 'en' }), /large/i);
 });
 
+test('rejects noncanonical base64 JPEG data', () => {
+  assert.throws(() => validateAnalyzeRequest({ image: '/9gA/9l=', language: 'en' }), /base64/i);
+});
+
+test('rejects an oversized base64 payload before decoding it', () => {
+  const oversized = `${'A'.repeat(2_000_000 - 4)}/9j/2Q==`;
+  const originalFrom = Buffer.from;
+  let decoded = false;
+  Buffer.from = (...args) => {
+    decoded = true;
+    return originalFrom(...args);
+  };
+
+  try {
+    assert.throws(() => validateAnalyzeRequest({ image: oversized, language: 'en' }), /large/i);
+    assert.equal(decoded, false);
+  } finally {
+    Buffer.from = originalFrom;
+  }
+});
+
 test('normalizes a complete supported subtype result without retaining unknown fields', () => {
   const result = normalizeAnalysisResult(completeResult({ untrusted: 'discard me' }));
   assert.equal(result.type, 'Light Summer');
