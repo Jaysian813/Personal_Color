@@ -1,11 +1,39 @@
+import {
+  samplePaper,
+  evaluatePaper,
+  calculateWhiteBalanceGains,
+  applyWhiteBalance,
+} from './camera-calibration.js';
+import { createFaceDetector } from './face-detector.js';
+import {
+  evaluateFace,
+  initialCaptureState,
+  nextCaptureState,
+} from './capture-readiness.js';
+
 // ── State ──────────────────────────────────────────
 let currentBase64 = null;
+let currentPortraitUrl = null;
 let cameraStream = null;
+let faceDetector = null;
+let cameraFrameId = null;
+let captureState = initialCaptureState();
+let lastFaceInferenceAt = -Infinity;
+let lastFaceResult = { valid: false, reason: 'face-missing' };
 let currentSeason  = 'Spring';
 let currentGender  = sessionStorage.getItem('pref_gender')  || 'f';
 let currentStyle   = sessionStorage.getItem('pref_style')   || 'casual';
 let currentLang    = sessionStorage.getItem('pref_lang')    || 'en';
 let currentPalette = [];
+
+const FACE_INFERENCE_INTERVAL_MS = 100;
+const MAX_CAPTURE_DIMENSION = 1024;
+const JPEG_QUALITY = 0.85;
+
+// Source coordinates are unmirrored. Because only the video presentation is
+// mirrored, visible guide positions use left = 1 - source.x - source.width.
+const FACE_GUIDE = { x: 0.12, y: 0.08, width: 0.52, height: 0.78 };
+const PAPER_GUIDE = { x: 0.70, y: 0.34, width: 0.22, height: 0.38 };
 
 const OUTFIT_TIPS = {
   springfall: {
@@ -33,25 +61,18 @@ const stepPanelIds = { 1: 'step1', 2: 'step2', 3: 'step3' };
 const wizardStepEls = document.querySelectorAll('.wizard-step');
 const wizardLineEls = document.querySelectorAll('.wizard-line');
 
-const apiKeyToggle      = document.getElementById('apiKeyToggle');
-const apiKeyBody        = document.getElementById('apiKeyBody');
-const apiKeyInput       = document.getElementById('apiKeyInput');
-const apiKeyStatus      = document.getElementById('apiKeyStatus');
-const saveKeyBtn        = document.getElementById('saveKeyBtn');
-const apiKeyError       = document.getElementById('apiKeyError');
-
-const inputTabs         = document.querySelectorAll('.input-tab');
-const uploadPanel       = document.getElementById('uploadPanel');
-const cameraPanel       = document.getElementById('cameraPanel');
-const fileInput         = document.getElementById('fileInput');
-const uploadArea        = document.getElementById('uploadArea');
-const uploadPlaceholder = document.getElementById('uploadPlaceholder');
-const uploadPreview     = document.getElementById('uploadPreview');
+const cameraConsent     = document.getElementById('cameraConsent');
+const cameraStage       = document.getElementById('cameraStage');
 const cameraVideo       = document.getElementById('cameraVideo');
-const cameraPreview     = document.getElementById('cameraPreview');
-const captureBtn        = document.getElementById('captureBtn');
+const faceGuide         = document.getElementById('faceGuide');
+const paperGuide        = document.getElementById('paperGuide');
+const cameraStatus      = document.getElementById('cameraStatus');
+const captureCountdown  = document.getElementById('captureCountdown');
+const startCameraBtn    = document.getElementById('startCameraBtn');
+const retryCameraBtn    = document.getElementById('retryCameraBtn');
 const retakeBtn         = document.getElementById('retakeBtn');
 const canvas            = document.getElementById('canvas');
+const frameCanvas       = document.createElement('canvas');
 const step1Error        = document.getElementById('step1Error');
 const analyzeBtn        = document.getElementById('analyzeBtn');
 const tryAgainBtn       = document.getElementById('tryAgainBtn');
@@ -75,34 +96,9 @@ function showStep(n) {
 // ── Helpers ────────────────────────────────────────
 function showError(el, msg) { el.textContent = msg; el.hidden = false; }
 function hideError(el)      { el.textContent = ''; el.hidden = true; }
-function getSavedKey()      { return sessionStorage.getItem('anthropic_key') || ''; }
-
 function updateAnalyzeBtn() {
-  analyzeBtn.disabled = !currentBase64 || !getSavedKey();
+  analyzeBtn.disabled = !currentBase64;
 }
-
-// ── API key ────────────────────────────────────────
-function updateKeyStatus() {
-  apiKeyStatus.textContent = getSavedKey() ? '🔑 API Key Set ✓' : '🔑 Set API Key';
-  updateAnalyzeBtn();
-}
-
-apiKeyToggle.addEventListener('click', () => {
-  const isHidden = apiKeyBody.hidden;
-  apiKeyBody.hidden = !isHidden;
-  if (isHidden) { apiKeyInput.value = getSavedKey(); apiKeyInput.focus(); }
-});
-
-saveKeyBtn.addEventListener('click', () => {
-  const key = apiKeyInput.value.trim();
-  if (!key.startsWith('sk-ant-')) {
-    showError(apiKeyError, 'Key should start with sk-ant-'); return;
-  }
-  sessionStorage.setItem('anthropic_key', key);
-  apiKeyBody.hidden = true;
-  hideError(apiKeyError);
-  updateKeyStatus();
-});
 
 // ── Preferences ───────────────────────────────────
 document.querySelectorAll('.pref-btn').forEach(btn => {
@@ -126,101 +122,219 @@ document.querySelectorAll('.pref-btn').forEach(btn => {
   });
 });
 
-// ── Input tabs ─────────────────────────────────────
-inputTabs.forEach(tab => tab.addEventListener('click', () => {
-  inputTabs.forEach(t => t.classList.remove('active'));
-  tab.classList.add('active');
-  const which = tab.dataset.tab;
-  uploadPanel.hidden = which !== 'upload';
-  cameraPanel.hidden = which !== 'camera';
-  if (which === 'camera') startCamera();
-  else stopCamera();
-}));
+// ── Camera ─────────────────────────────────────────
+const FACE_MESSAGES = {
+  'face-missing': 'Center one face inside the oval.',
+  'multiple-faces': 'Only one person can be in the frame.',
+  'face-low-confidence': 'Hold still so the camera can find your face.',
+  'face-too-small': 'Move closer to the camera.',
+  'face-too-large': 'Move slightly farther from the camera.',
+  'face-outside-guide': 'Move your face into the oval.',
+};
 
-// ── Upload ─────────────────────────────────────────
-function encodeToCanvas(source) {
-  const MAX = 1024;
-  let w = source.naturalWidth || source.videoWidth;
-  let h = source.naturalHeight || source.videoHeight;
-  if (w > MAX) { h = Math.round(h * MAX / w); w = MAX; }
-  if (h > MAX) { w = Math.round(w * MAX / h); h = MAX; }
-  canvas.width = w; canvas.height = h;
-  canvas.getContext('2d').drawImage(source, 0, 0, w, h);
-  currentBase64 = canvas.toDataURL('image/jpeg', 0.85).split(',')[1];
+const PAPER_MESSAGES = {
+  'paper-too-dark': 'Move the white paper into brighter light.',
+  'paper-overexposed': 'Reduce glare on the white paper.',
+  'paper-not-neutral': 'Use plain white paper without a color cast.',
+  'paper-not-uniform': 'Keep the white paper flat and evenly lit.',
+};
+
+function revokePortraitUrl() {
+  if (currentPortraitUrl?.startsWith('blob:')) URL.revokeObjectURL(currentPortraitUrl);
+  currentPortraitUrl = null;
+}
+
+function clearCapture() {
+  currentBase64 = null;
+  revokePortraitUrl();
+  cameraVideo.removeAttribute('poster');
+  canvas.width = 0;
+  canvas.height = 0;
   updateAnalyzeBtn();
 }
 
-fileInput.addEventListener('change', () => {
-  const file = fileInput.files[0];
-  if (!file) return;
-  const reader = new FileReader();
-  reader.onload = e => {
-    const img = new Image();
-    img.onload = () => {
-      uploadPreview.src = e.target.result;
-      uploadPreview.hidden = false;
-      uploadPlaceholder.hidden = true;
-      encodeToCanvas(img);
-    };
-    img.src = e.target.result;
-  };
-  reader.readAsDataURL(file);
-});
-
-uploadArea.addEventListener('dragover', e => e.preventDefault());
-uploadArea.addEventListener('drop', e => {
-  e.preventDefault();
-  const file = e.dataTransfer.files[0];
-  if (file?.type.startsWith('image/')) {
-    const dt = new DataTransfer();
-    dt.items.add(file);
-    fileInput.files = dt.files;
-    fileInput.dispatchEvent(new Event('change'));
-  }
-});
-
-// ── Camera ─────────────────────────────────────────
-async function startCamera() {
-  try {
-    cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' } });
-    cameraVideo.srcObject = cameraStream;
-    cameraVideo.hidden = false;
-    cameraPreview.hidden = true;
-    captureBtn.hidden = false;
-    retakeBtn.hidden = true;
-    currentBase64 = null;
-    updateAnalyzeBtn();
-  } catch {
-    showError(step1Error, 'Camera access denied — use the Upload tab instead.');
-  }
+function stopInferenceLoop() {
+  if (cameraFrameId !== null) cancelAnimationFrame(cameraFrameId);
+  cameraFrameId = null;
+  if (faceDetector) faceDetector.close();
+  faceDetector = null;
 }
 
 function stopCamera() {
-  if (cameraStream) { cameraStream.getTracks().forEach(t => t.stop()); cameraStream = null; }
+  stopInferenceLoop();
+  if (cameraStream) cameraStream.getTracks().forEach(track => track.stop());
+  cameraStream = null;
+  cameraVideo.srcObject = null;
 }
 
-captureBtn.addEventListener('click', () => {
-  encodeToCanvas(cameraVideo);
-  cameraPreview.src = canvas.toDataURL('image/jpeg', 0.85);
-  cameraPreview.hidden = false;
-  cameraVideo.hidden = true;
-  captureBtn.hidden = true;
-  retakeBtn.hidden = false;
-  stopCamera();
-});
+function setGuideState(element, ready) {
+  element.classList.toggle('is-ready', ready);
+  element.classList.toggle('is-error', !ready);
+}
 
-retakeBtn.addEventListener('click', () => {
-  currentBase64 = null;
+function showCameraError() {
+  stopCamera();
+  cameraStage.classList.remove('is-ready', 'is-captured');
+  cameraStage.classList.add('is-error');
+  cameraStatus.textContent = 'Camera access was denied or unavailable. Allow access, then retry.';
+  captureCountdown.hidden = true;
+  retryCameraBtn.hidden = false;
+  retakeBtn.hidden = true;
   updateAnalyzeBtn();
-  startCamera();
-});
+}
+
+function renderCaptureStatus(faceResult, paperResult, now) {
+  const ready = faceResult.valid && paperResult.valid;
+  setGuideState(faceGuide, faceResult.valid);
+  setGuideState(paperGuide, paperResult.valid);
+  cameraStage.classList.toggle('is-ready', ready);
+
+  if (!faceResult.valid) {
+    cameraStatus.textContent = FACE_MESSAGES[faceResult.reason];
+    captureCountdown.hidden = true;
+    return;
+  }
+  if (!paperResult.valid) {
+    cameraStatus.textContent = PAPER_MESSAGES[paperResult.reason];
+    captureCountdown.hidden = true;
+    return;
+  }
+
+  if (captureState.phase === 'countdown') {
+    const remaining = Math.max(0, 750 - (now - captureState.countdownStartedAt));
+    captureCountdown.textContent = Math.max(1, Math.ceil(remaining / 250));
+    captureCountdown.hidden = false;
+    cameraStatus.textContent = 'Hold still — capturing…';
+    return;
+  }
+
+  captureCountdown.hidden = true;
+  cameraStatus.textContent = captureState.phase === 'stable'
+    ? 'Calibration ready. Hold still.'
+    : 'Face and paper detected. Keep them steady.';
+}
+
+function canvasToBlob(target) {
+  return new Promise(resolve => target.toBlob(resolve, 'image/jpeg', JPEG_QUALITY));
+}
+
+async function captureCorrectedFrame(sourceImage, paperStats) {
+  stopCamera();
+  cameraStage.classList.add('is-captured');
+  cameraStatus.textContent = 'Calibrating portrait…';
+  captureCountdown.hidden = true;
+
+  const gains = calculateWhiteBalanceGains(paperStats);
+  const corrected = applyWhiteBalance(sourceImage, gains);
+  frameCanvas.getContext('2d').putImageData(
+    new ImageData(corrected.data, corrected.width, corrected.height),
+    0,
+    0,
+  );
+
+  const scale = Math.min(
+    1,
+    MAX_CAPTURE_DIMENSION / corrected.width,
+    MAX_CAPTURE_DIMENSION / corrected.height,
+  );
+  canvas.width = Math.round(corrected.width * scale);
+  canvas.height = Math.round(corrected.height * scale);
+  canvas.getContext('2d').drawImage(frameCanvas, 0, 0, canvas.width, canvas.height);
+
+  const dataUrl = canvas.toDataURL('image/jpeg', JPEG_QUALITY);
+  const blob = await canvasToBlob(canvas);
+  currentBase64 = dataUrl.split(',')[1];
+  currentPortraitUrl = blob ? URL.createObjectURL(blob) : dataUrl;
+  cameraVideo.poster = currentPortraitUrl;
+  cameraStatus.textContent = 'Portrait calibrated. Choose Analyze or retake it.';
+  retakeBtn.hidden = false;
+  updateAnalyzeBtn();
+}
+
+function processCameraFrame(now) {
+  if (!faceDetector || !cameraStream || cameraVideo.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
+    cameraFrameId = requestAnimationFrame(processCameraFrame);
+    return;
+  }
+
+  try {
+    frameCanvas.width = cameraVideo.videoWidth;
+    frameCanvas.height = cameraVideo.videoHeight;
+    const context = frameCanvas.getContext('2d', { willReadFrequently: true });
+    context.drawImage(cameraVideo, 0, 0, frameCanvas.width, frameCanvas.height);
+    const frame = context.getImageData(0, 0, frameCanvas.width, frameCanvas.height);
+
+    if (now - lastFaceInferenceAt >= FACE_INFERENCE_INTERVAL_MS) {
+      lastFaceResult = evaluateFace(faceDetector.detect(cameraVideo, now), FACE_GUIDE);
+      lastFaceInferenceAt = now;
+    }
+
+    const paperStats = samplePaper(frame, PAPER_GUIDE);
+    const paperResult = evaluatePaper(paperStats);
+    const previousPhase = captureState.phase;
+    captureState = nextCaptureState(
+      captureState,
+      { ready: lastFaceResult.valid && paperResult.valid },
+      now,
+    );
+    renderCaptureStatus(lastFaceResult, paperResult, now);
+
+    if (previousPhase !== 'capture' && captureState.phase === 'capture') {
+      void captureCorrectedFrame(frame, paperStats).catch(showCameraError);
+      return;
+    }
+  } catch {
+    showCameraError();
+    return;
+  }
+
+  cameraFrameId = requestAnimationFrame(processCameraFrame);
+}
+
+async function startCamera() {
+  stopCamera();
+  clearCapture();
+  captureState = initialCaptureState();
+  lastFaceInferenceAt = -Infinity;
+  lastFaceResult = { valid: false, reason: 'face-missing' };
+  cameraConsent.hidden = true;
+  cameraStage.hidden = false;
+  cameraStage.classList.remove('is-ready', 'is-error', 'is-captured');
+  setGuideState(faceGuide, false);
+  setGuideState(paperGuide, false);
+  cameraStatus.textContent = 'Starting camera…';
+  captureCountdown.hidden = true;
+  retryCameraBtn.hidden = true;
+  retakeBtn.hidden = true;
+
+  try {
+    cameraStream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'user' },
+      audio: false,
+    });
+    cameraVideo.srcObject = cameraStream;
+    await cameraVideo.play();
+    cameraStage.style.setProperty(
+      '--camera-aspect',
+      `${cameraVideo.videoWidth} / ${cameraVideo.videoHeight}`,
+    );
+    faceDetector = await createFaceDetector();
+    cameraFrameId = requestAnimationFrame(processCameraFrame);
+  } catch {
+    showCameraError();
+  }
+}
+
+startCameraBtn.addEventListener('click', startCamera);
+retryCameraBtn.addEventListener('click', startCamera);
+retakeBtn.addEventListener('click', startCamera);
 
 // ── Analyze ────────────────────────────────────────
 analyzeBtn.addEventListener('click', async () => {
   hideError(step1Error);
   showStep(2);
   try {
-    const result = await analyzeImage(currentBase64, getSavedKey(), currentLang);
+    const result = await analyzeImage(currentBase64, currentLang);
     currentSeason = result.season;
     renderResult(result);
     showStep(3);
@@ -328,14 +442,10 @@ function renderMakeup() {
 // ── Try again ──────────────────────────────────────
 tryAgainBtn.addEventListener('click', () => {
   stopCamera();
-  currentBase64 = null;
-  uploadPreview.src = '';
-  uploadPreview.hidden = true;
-  uploadPlaceholder.hidden = false;
-  fileInput.value = '';
-  cameraPreview.hidden = true;
+  clearCapture();
+  cameraConsent.hidden = false;
+  cameraStage.hidden = true;
   hideError(step1Error);
-  updateAnalyzeBtn();
   showStep(1);
 });
 
@@ -358,5 +468,5 @@ langSelect.addEventListener('change', () => {
 });
 
 // ── Init ───────────────────────────────────────────
-updateKeyStatus();
+updateAnalyzeBtn();
 showStep(1);

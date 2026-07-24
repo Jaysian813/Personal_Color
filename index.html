@@ -28,18 +28,6 @@
 
     <!-- Step 1: Capture -->
     <div class="step-panel active" id="step1">
-      <div class="api-key-section">
-        <button class="api-key-toggle" id="apiKeyToggle">
-          <span id="apiKeyStatus">🔑 Set API Key</span>
-          <span class="chevron">▾</span>
-        </button>
-        <div class="api-key-body" id="apiKeyBody" hidden>
-          <input type="password" id="apiKeyInput" placeholder="sk-ant-..." class="api-key-input">
-          <button class="btn-save-key" id="saveKeyBtn">Save</button>
-        </div>
-        <div class="error-msg" id="apiKeyError" hidden></div>
-      </div>
-
       <div class="preference-section">
         <div class="pref-group">
           <span class="pref-label">Gender</span>
@@ -59,38 +47,30 @@
         </div>
       </div>
 
-      <div class="input-tabs">
-        <button class="input-tab active" data-tab="upload">Upload</button>
-        <button class="input-tab" data-tab="camera">Camera</button>
-      </div>
-
       <div class="lighting-tip">
         <span class="lighting-tip-icon">💡</span>
         <span>Best results in <strong>natural indirect light</strong> (near a window). Avoid warm bulbs, direct sun, or heavy filters — they shift undertone readings.</span>
       </div>
 
-      <div class="input-panel" id="uploadPanel">
-        <label class="upload-area" id="uploadArea">
-          <input type="file" id="fileInput" accept="image/*" hidden>
-          <div class="upload-placeholder" id="uploadPlaceholder">
-            <div class="upload-icon">📷</div>
-            <div>Click or drag to upload a photo</div>
-            <div class="upload-hint">JPG, PNG, WEBP · well-lit, front-facing works best</div>
-          </div>
-          <img id="uploadPreview" class="image-preview" hidden alt="preview">
-        </label>
-      </div>
+      <section class="camera-consent" id="cameraConsent">
+        <h2>Calibrated camera analysis</h2>
+        <p>Live video stays on this device. Only one calibrated portrait is sent when you choose Analyze.</p>
+        <button class="btn-primary" id="startCameraBtn">Start camera</button>
+      </section>
 
-      <div class="input-panel" id="cameraPanel" hidden>
-        <div class="camera-area">
-          <video id="cameraVideo" autoplay playsinline></video>
-          <img id="cameraPreview" class="image-preview" hidden alt="captured">
-          <div class="camera-controls">
-            <button class="btn-capture" id="captureBtn">📸 Capture</button>
-            <button class="btn-retake" id="retakeBtn" hidden>↩ Retake</button>
+      <section class="camera-stage" id="cameraStage" hidden>
+        <div class="camera-viewport">
+          <video id="cameraVideo" autoplay muted playsinline></video>
+          <div class="camera-guide face-guide" id="faceGuide" aria-hidden="true"></div>
+          <div class="camera-guide paper-guide" id="paperGuide" aria-hidden="true">
+            <span>WHITE PAPER</span>
           </div>
+          <div class="capture-countdown" id="captureCountdown" hidden></div>
         </div>
-      </div>
+        <p class="camera-status" id="cameraStatus" aria-live="polite">Starting camera…</p>
+        <button class="btn-outline" id="retryCameraBtn" hidden>Retry camera</button>
+        <button class="btn-outline" id="retakeBtn" hidden>Retake</button>
+      </section>
 
       <canvas id="canvas" hidden></canvas>
       <div class="error-msg" id="step1Error" hidden></div>
@@ -158,6 +138,6 @@
   </div>
 
   <script src="api.js"></script>
-  <script src="app.js"></script>
+  <script type="module" src="app.js"></script>
 </body>
 </html>
