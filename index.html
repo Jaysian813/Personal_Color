@@ -10,6 +10,10 @@
 <body>
   <div class="app">
     <header class="app-header">
+      <select class="lang-select" id="langSelect">
+        <option value="en">English</option>
+        <option value="ko">한국어</option>
+      </select>
       <h1>Personal Color</h1>
       <p class="app-subtitle">퍼스널 컬러 분석</p>
     </header>
@@ -36,9 +40,33 @@
         <div class="error-msg" id="apiKeyError" hidden></div>
       </div>
 
+      <div class="preference-section">
+        <div class="pref-group">
+          <span class="pref-label">Gender</span>
+          <div class="pref-options">
+            <button class="pref-btn active" data-pref="gender" data-value="f">Female</button>
+            <button class="pref-btn" data-pref="gender" data-value="m">Male</button>
+          </div>
+        </div>
+        <div class="pref-group">
+          <span class="pref-label">Style</span>
+          <div class="pref-options">
+            <button class="pref-btn active" data-pref="style" data-value="casual">Casual</button>
+            <button class="pref-btn" data-pref="style" data-value="formal">Formal</button>
+            <button class="pref-btn" data-pref="style" data-value="street">Street</button>
+            <button class="pref-btn" data-pref="style" data-value="romantic">Romantic</button>
+          </div>
+        </div>
+      </div>
+
       <div class="input-tabs">
         <button class="input-tab active" data-tab="upload">Upload</button>
         <button class="input-tab" data-tab="camera">Camera</button>
+      </div>
+
+      <div class="lighting-tip">
+        <span class="lighting-tip-icon">💡</span>
+        <span>Best results in <strong>natural indirect light</strong> (near a window). Avoid warm bulbs, direct sun, or heavy filters — they shift undertone readings.</span>
       </div>
 
       <div class="input-panel" id="uploadPanel">

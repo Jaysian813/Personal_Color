@@ -14,8 +14,24 @@ body {
 }
 
 .app-header {
+  position: relative;
   text-align: center;
   margin-bottom: 32px;
+}
+
+.lang-select {
+  position: absolute;
+  top: 0;
+  right: 0;
+  border: 1.5px solid #e0e0e0;
+  border-radius: 8px;
+  padding: 5px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #555;
+  background: #fff;
+  cursor: pointer;
+  outline: none;
 }
 
 .app-header h1 {
@@ -178,6 +194,72 @@ body {
 }
 
 .input-tab.active { background: #fff; color: #111; box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
+
+/* Preference section */
+.preference-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background: #fff;
+  border-radius: 14px;
+  padding: 14px 16px;
+  box-shadow: 0 1px 8px rgba(0,0,0,0.06);
+  margin-bottom: 16px;
+}
+
+.pref-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.pref-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: #aaa;
+  min-width: 48px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.pref-options {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.pref-btn {
+  border: 1.5px solid #e0e0e0;
+  background: #fff;
+  border-radius: 99px;
+  padding: 5px 13px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #888;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.pref-btn.active        { background: #111; color: #fff; border-color: #111; }
+.pref-btn:hover:not(.active) { border-color: #aaa; color: #444; }
+
+/* Lighting tip */
+.lighting-tip {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  background: #fffbf0;
+  border: 1px solid #f0e4c0;
+  border-radius: 10px;
+  padding: 10px 13px;
+  font-size: 12px;
+  color: #7a6030;
+  line-height: 1.5;
+  margin-bottom: 16px;
+}
+
+.lighting-tip-icon { flex-shrink: 0; font-size: 14px; }
+.lighting-tip strong { font-weight: 700; color: #5c4a20; }
 
 /* Upload area */
 .upload-area {
@@ -439,7 +521,50 @@ body {
   gap: 8px;
 }
 
-.inspo-item { position: relative; }
+/* Seasonal outfit cards */
+.inspo-season-card {
+  display: flex;
+  flex-direction: column;
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: 0 1px 6px rgba(0,0,0,0.08);
+  background: #fff;
+}
+
+.inspo-season-label {
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #999;
+  padding: 6px 8px 0;
+}
+
+.inspo-season-foot {
+  padding: 6px 8px 8px;
+}
+
+.inspo-season-tip {
+  font-size: 10px;
+  color: #555;
+  line-height: 1.4;
+  margin-bottom: 5px;
+}
+
+.inspo-season-swatches {
+  display: flex;
+  gap: 4px;
+}
+
+.inspo-swatch-sm {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  border: 1px solid rgba(0,0,0,0.1);
+  flex-shrink: 0;
+}
+
+.inspo-item { }
 
 .inspo-img {
   width: 100%;
@@ -448,6 +573,46 @@ body {
   border-radius: 10px;
   display: block;
   background: #f0f0f0;
+}
+
+.inspo-img-error {
+  aspect-ratio: 3/4;
+  background: #f0f0f0;
+  border-radius: 10px;
+}
+
+.inspo-tile {
+  aspect-ratio: 3/4;
+  border-radius: 10px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 1px 6px rgba(0,0,0,0.09);
+}
+
+.inspo-tile-main {
+  flex: 1;
+}
+
+.inspo-tile-accents {
+  display: flex;
+  height: 22px;
+  flex-shrink: 0;
+}
+
+.inspo-tile-accent {
+  flex: 1;
+}
+
+.inspo-tile-label {
+  background: #fff;
+  padding: 7px 8px;
+  font-size: 10px;
+  font-weight: 600;
+  color: #444;
+  text-align: center;
+  letter-spacing: 0.03em;
+  flex-shrink: 0;
 }
 
 .unsplash-credit {

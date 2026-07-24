@@ -1,7 +1,32 @@
 // ── State ──────────────────────────────────────────
 let currentBase64 = null;
 let cameraStream = null;
-let currentSeason = 'Spring';
+let currentSeason  = 'Spring';
+let currentGender  = sessionStorage.getItem('pref_gender')  || 'f';
+let currentStyle   = sessionStorage.getItem('pref_style')   || 'casual';
+let currentLang    = sessionStorage.getItem('pref_lang')    || 'en';
+let currentPalette = [];
+
+const OUTFIT_TIPS = {
+  springfall: {
+    casual:   'Light layers in your palette tones',
+    formal:   'A structured blazer in your palette shades',
+    street:   'Jacket layering in your accent colors',
+    romantic: 'Flowy layers in your softest palette tones',
+  },
+  summer: {
+    casual:   'Breathable casual pieces in your palette',
+    formal:   'Crisp lightweight linen in your palette',
+    street:   'Relaxed oversized fit in your light shades',
+    romantic: 'A breezy dress in your delicate palette tones',
+  },
+  winter: {
+    casual:   'A cozy knit or puffer in your palette',
+    formal:   'A wool coat in your deepest palette shades',
+    street:   'Bold layering with your palette\'s accent color',
+    romantic: 'Soft, draped layers in your muted palette tones',
+  },
+};
 
 // ── DOM refs ───────────────────────────────────────
 const stepPanelIds = { 1: 'step1', 2: 'step2', 3: 'step3' };
@@ -77,6 +102,28 @@ saveKeyBtn.addEventListener('click', () => {
   apiKeyBody.hidden = true;
   hideError(apiKeyError);
   updateKeyStatus();
+});
+
+// ── Preferences ───────────────────────────────────
+document.querySelectorAll('.pref-btn').forEach(btn => {
+  if (btn.dataset.value === currentGender || btn.dataset.value === currentStyle) {
+    btn.classList.add('active');
+    btn.closest('.pref-options').querySelectorAll('.pref-btn').forEach(b => {
+      if (b !== btn) b.classList.remove('active');
+    });
+  }
+  btn.addEventListener('click', () => {
+    const group = btn.closest('.pref-options');
+    group.querySelectorAll('.pref-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    if (btn.dataset.pref === 'gender') {
+      currentGender = btn.dataset.value;
+      sessionStorage.setItem('pref_gender', currentGender);
+    } else {
+      currentStyle = btn.dataset.value;
+      sessionStorage.setItem('pref_style', currentStyle);
+    }
+  });
 });
 
 // ── Input tabs ─────────────────────────────────────
@@ -173,7 +220,7 @@ analyzeBtn.addEventListener('click', async () => {
   hideError(step1Error);
   showStep(2);
   try {
-    const result = await analyzeImage(currentBase64, getSavedKey());
+    const result = await analyzeImage(currentBase64, getSavedKey(), currentLang);
     currentSeason = result.season;
     renderResult(result);
     showStep(3);
@@ -228,21 +275,53 @@ function renderResult(data) {
   document.getElementById('hairTags').innerHTML =
     data.hair.map(h => `<span class="hair-tag">${h}</span>`).join('');
 
-  loadInspoImages(data.season, 'outfits');
+  currentPalette = data.recommended_colors;
+  renderOutfits();
   inspoTabs.forEach(t => {
     t.classList.toggle('active', t.dataset.inspo === 'outfits');
     t.onclick = () => {
       inspoTabs.forEach(x => x.classList.remove('active'));
       t.classList.add('active');
-      loadInspoImages(data.season, t.dataset.inspo);
+      if (t.dataset.inspo === 'outfits') renderOutfits();
+      else renderMakeup();
     };
   });
 }
 
-function loadInspoImages(season, tab) {
-  const urls = getInspirationImages(season, tab);
-  document.getElementById('inspoGrid').innerHTML = urls.map(url =>
-    `<div class="inspo-item"><img class="inspo-img" src="${url}" alt="${season} ${tab}" loading="lazy"></div>`
+function renderOutfits() {
+  const urls = getOutfitUrls(currentGender, currentStyle);
+  const swatches = currentPalette.slice(0, 3).map(c =>
+    `<div class="inspo-swatch-sm" style="background:${c.hex}" title="${c.name}"></div>`
+  ).join('');
+  const seasons = [
+    { key: 'springfall', label: 'Spring · Fall' },
+    { key: 'summer',     label: 'Summer' },
+    { key: 'winter',     label: 'Winter' },
+  ];
+  document.getElementById('inspoGrid').innerHTML = seasons.map(({ key, label }) =>
+    `<div class="inspo-season-card">
+      <div class="inspo-season-label">${label}</div>
+      <img class="inspo-img" src="${urls[key]}" alt="${label} outfit" loading="lazy"
+        onerror="this.style.display='none';this.parentElement.classList.add('inspo-img-error')">
+      <div class="inspo-season-foot">
+        <div class="inspo-season-tip">${OUTFIT_TIPS[key][currentStyle]}</div>
+        <div class="inspo-season-swatches">${swatches}</div>
+      </div>
+    </div>`
+  ).join('');
+}
+
+function renderMakeup() {
+  const tiles = getMakeupTiles(currentSeason);
+  document.getElementById('inspoGrid').innerHTML = tiles.map(({ label, main, accents }) =>
+    `<div class="inspo-tile">
+      <div class="inspo-tile-main" style="background:${main}"></div>
+      <div class="inspo-tile-accents">
+        <div class="inspo-tile-accent" style="background:${accents[0]}"></div>
+        <div class="inspo-tile-accent" style="background:${accents[1]}"></div>
+      </div>
+      <div class="inspo-tile-label">${label}</div>
+    </div>`
   ).join('');
 }
 
@@ -268,6 +347,14 @@ saveBtn.addEventListener('click', async () => {
   link.download = `personal-color-${currentSeason.toLowerCase()}.png`;
   link.href = snap.toDataURL('image/png');
   link.click();
+});
+
+// ── Language selector ──────────────────────────────
+const langSelect = document.getElementById('langSelect');
+langSelect.value = currentLang;
+langSelect.addEventListener('change', () => {
+  currentLang = langSelect.value;
+  sessionStorage.setItem('pref_lang', currentLang);
 });
 
 // ── Init ───────────────────────────────────────────
