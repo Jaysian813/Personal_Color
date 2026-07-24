@@ -115,54 +115,6 @@ body {
 
 /* ─── Step 1 ─── */
 
-/* Preference section */
-.preference-section {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  background: #fff;
-  border-radius: 14px;
-  padding: 14px 16px;
-  box-shadow: 0 1px 8px rgba(0,0,0,0.06);
-  margin-bottom: 16px;
-}
-
-.pref-group {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.pref-label {
-  font-size: 11px;
-  font-weight: 700;
-  color: #aaa;
-  min-width: 48px;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-}
-
-.pref-options {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-
-.pref-btn {
-  border: 1.5px solid #e0e0e0;
-  background: #fff;
-  border-radius: 99px;
-  padding: 5px 13px;
-  font-size: 12px;
-  font-weight: 600;
-  color: #888;
-  cursor: pointer;
-  transition: background 0.15s, border-color 0.15s, color 0.15s;
-}
-
-.pref-btn.active        { background: #111; color: #fff; border-color: #111; }
-.pref-btn:hover:not(.active) { border-color: #aaa; color: #444; }
-
 /* Lighting tip */
 .lighting-tip {
   display: flex;
@@ -638,6 +590,12 @@ body {
 
 .btn-primary:hover { opacity: 0.85; }
 .btn-outline:hover { background: #f5f5f5; }
+
+button:focus-visible,
+select:focus-visible {
+  outline: 3px solid #246bfd;
+  outline-offset: 3px;
+}
 
 @media (max-width: 480px) {
   .app { padding: 24px 12px 48px; }
@@ -1181,6 +1139,7 @@ body {
 
 @media (prefers-reduced-motion: reduce) {
   .step-panel,
+  .capture-countdown,
   .spinner {
     animation: none;
   }

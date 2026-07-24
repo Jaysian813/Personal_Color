@@ -10,6 +10,7 @@ import {
   initialCaptureState,
   nextCaptureState,
 } from './capture-readiness.js';
+import { analyzeImage } from './api.js';
 import { applyResultTheme } from './result-themes.js';
 
 // ── State ──────────────────────────────────────────
@@ -22,8 +23,6 @@ let captureState = initialCaptureState();
 let lastFaceInferenceAt = -Infinity;
 let lastFaceResult = { valid: false, reason: 'face-missing' };
 let currentResultType = 'personal-color';
-let currentGender  = sessionStorage.getItem('pref_gender')  || 'f';
-let currentStyle   = sessionStorage.getItem('pref_style')   || 'casual';
 let currentLang    = sessionStorage.getItem('pref_lang')    || 'en';
 
 const FACE_INFERENCE_INTERVAL_MS = 100;
@@ -80,28 +79,6 @@ function updateAnalyzeBtn() {
   analyzeBtn.disabled = !currentBase64;
 }
 
-// ── Preferences ───────────────────────────────────
-document.querySelectorAll('.pref-btn').forEach(btn => {
-  if (btn.dataset.value === currentGender || btn.dataset.value === currentStyle) {
-    btn.classList.add('active');
-    btn.closest('.pref-options').querySelectorAll('.pref-btn').forEach(b => {
-      if (b !== btn) b.classList.remove('active');
-    });
-  }
-  btn.addEventListener('click', () => {
-    const group = btn.closest('.pref-options');
-    group.querySelectorAll('.pref-btn').forEach(b => b.classList.remove('active'));
-    btn.classList.add('active');
-    if (btn.dataset.pref === 'gender') {
-      currentGender = btn.dataset.value;
-      sessionStorage.setItem('pref_gender', currentGender);
-    } else {
-      currentStyle = btn.dataset.value;
-      sessionStorage.setItem('pref_style', currentStyle);
-    }
-  });
-});
-
 // ── Camera ─────────────────────────────────────────
 const FACE_MESSAGES = {
   'face-missing': 'Center one face inside the oval.',
@@ -124,27 +101,40 @@ function revokePortraitUrl() {
   currentPortraitUrl = null;
 }
 
-function clearCapture() {
-  currentBase64 = null;
-  revokePortraitUrl();
-  cameraVideo.removeAttribute('poster');
-  canvas.width = 0;
-  canvas.height = 0;
-  updateAnalyzeBtn();
-}
-
-function stopInferenceLoop() {
+function releaseCameraResources() {
   if (cameraFrameId !== null) cancelAnimationFrame(cameraFrameId);
   cameraFrameId = null;
   if (faceDetector) faceDetector.close();
   faceDetector = null;
-}
-
-function stopCamera() {
-  stopInferenceLoop();
   if (cameraStream) cameraStream.getTracks().forEach(track => track.stop());
   cameraStream = null;
   cameraVideo.srcObject = null;
+}
+
+function resetCaptureSession() {
+  if (cameraFrameId !== null) cancelAnimationFrame(cameraFrameId);
+  cameraFrameId = null;
+  captureState = initialCaptureState();
+  if (faceDetector) faceDetector.close();
+  faceDetector = null;
+  if (cameraStream) cameraStream.getTracks().forEach(track => track.stop());
+  cameraStream = null;
+  cameraVideo.srcObject = null;
+  currentBase64 = null;
+  revokePortraitUrl();
+  cameraVideo.removeAttribute('poster');
+  reportPortrait.removeAttribute('src');
+  reportPortrait.alt = '';
+  canvas.width = 0;
+  canvas.height = 0;
+  frameCanvas.width = 0;
+  frameCanvas.height = 0;
+  captureCountdown.hidden = true;
+  retryCameraBtn.hidden = true;
+  retakeBtn.hidden = true;
+  cameraConsent.hidden = false;
+  cameraStage.hidden = true;
+  updateAnalyzeBtn();
 }
 
 function setGuideState(element, ready) {
@@ -153,7 +143,7 @@ function setGuideState(element, ready) {
 }
 
 function showCameraError() {
-  stopCamera();
+  releaseCameraResources();
   cameraStage.classList.remove('is-ready', 'is-captured');
   cameraStage.classList.add('is-error');
   cameraStatus.textContent = 'Camera access was denied or unavailable. Allow access, then retry.';
@@ -161,6 +151,7 @@ function showCameraError() {
   retryCameraBtn.hidden = false;
   retakeBtn.hidden = true;
   updateAnalyzeBtn();
+  retryCameraBtn.focus();
 }
 
 function renderCaptureStatus(faceResult, paperResult, now) {
@@ -199,7 +190,7 @@ function canvasToBlob(target) {
 }
 
 async function captureCorrectedFrame(sourceImage, paperStats) {
-  stopCamera();
+  releaseCameraResources();
   cameraStage.classList.add('is-captured');
   cameraStatus.textContent = 'Calibrating portrait…';
   captureCountdown.hidden = true;
@@ -272,9 +263,7 @@ function processCameraFrame(now) {
 }
 
 async function startCamera() {
-  stopCamera();
-  clearCapture();
-  captureState = initialCaptureState();
+  resetCaptureSession();
   lastFaceInferenceAt = -Infinity;
   lastFaceResult = { valid: false, reason: 'face-missing' };
   cameraConsent.hidden = true;
@@ -428,13 +417,12 @@ function renderResult(data) {
 
 // ── Try again ──────────────────────────────────────
 tryAgainBtn.addEventListener('click', () => {
-  stopCamera();
-  clearCapture();
-  cameraConsent.hidden = false;
-  cameraStage.hidden = true;
+  resetCaptureSession();
   hideError(step1Error);
   showStep(1);
 });
+
+window.addEventListener('pagehide', resetCaptureSession);
 
 // ── Save as PNG ────────────────────────────────────
 saveBtn.addEventListener('click', async () => {
