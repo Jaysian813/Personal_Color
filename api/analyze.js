@@ -1,5 +1,5 @@
 import { validateAnalyzeRequest } from '../server/analysis-contract.js';
-import { requestAnthropicAnalysis } from '../server/anthropic-client.js';
+import { requestColorAnalysis } from '../server/ai-client.js';
 import { productionLimiter } from '../server/rate-limit.js';
 
 function sendJson(res, statusCode, payload) {
@@ -72,5 +72,5 @@ export function createAnalyzeHandler({ limiter, analyze }) {
 
 export default createAnalyzeHandler({
   limiter: productionLimiter,
-  analyze: requestAnthropicAnalysis,
+  analyze: requestColorAnalysis,
 });

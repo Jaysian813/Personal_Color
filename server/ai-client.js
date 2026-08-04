@@ -23,7 +23,7 @@ function invalidResponse() {
   return new AnalysisServiceError('UPSTREAM_INVALID_RESPONSE');
 }
 
-export async function requestAnthropicAnalysis({
+export async function requestColorAnalysis({
   image,
   language,
   apiKey,

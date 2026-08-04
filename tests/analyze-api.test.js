@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import handler, { createAnalyzeHandler } from '../api/analyze.js';
-import { requestAnthropicAnalysis } from '../server/anthropic-client.js';
+import { requestColorAnalysis } from '../server/ai-client.js';
 import { TINY_JPEG_BASE64 } from './fixtures/tiny-jpeg.js';
 
 const jpeg = TINY_JPEG_BASE64;
@@ -223,7 +223,7 @@ test('sends a timed Anthropic image request and normalizes fenced JSON', async (
     };
   };
 
-  const result = await requestAnthropicAnalysis({
+  const result = await requestColorAnalysis({
     ...validBody,
     apiKey: 'private-key',
     fetchImpl,
@@ -254,7 +254,7 @@ test('maps Anthropic HTTP, network, timeout, and invalid payload failures to int
 
   for (const [fetchImpl, code] of cases) {
     await assert.rejects(
-      requestAnthropicAnalysis({ ...request, fetchImpl }),
+      requestColorAnalysis({ ...request, fetchImpl }),
       error => error.code === code && !error.message.includes('network detail'),
     );
   }
@@ -263,7 +263,7 @@ test('maps Anthropic HTTP, network, timeout, and invalid payload failures to int
     signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')), { once: true });
   });
   await assert.rejects(
-    requestAnthropicAnalysis({ ...request, fetchImpl: abortingFetch, timeoutMs: 1 }),
+    requestColorAnalysis({ ...request, fetchImpl: abortingFetch, timeoutMs: 1 }),
     error => error.code === 'UPSTREAM_TIMEOUT',
   );
 });
